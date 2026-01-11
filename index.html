@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>HTML LAN Chat (10 users)</title>
+<style>
+body {
+  background:#111;
+  color:white;
+  font-family:Arial;
+  text-align:center;
+}
+#chat { display:none; }
+#messages {
+  height:300px;
+  overflow-y:auto;
+  border:1px solid #444;
+  padding:10px;
+}
+input, button, textarea {
+  padding:8px;
+  margin:5px;
+  width:80%;
+}
+</style>
+</head>
+<body>
+
+<h2>HTML LAN Chat (Up to 10 users)</h2>
+
+<div id="login">
+  <input id="username" placeholder="Username"><br>
+  <input id="password" type="password" placeholder="Room Password"><br>
+  <button onclick="host()">Host Room</button>
+  <button onclick="join()">Join Room</button>
+  <p id="info"></p>
+</div>
+
+<div id="chat">
+  <div id="messages"></div>
+  <input id="msg" placeholder="Message">
+  <button onclick="send()">Send</button>
+</div>
+
+<script>
+const peers = [];
+const channels = [];
+let isHost = false;
+let roomPassword;
+
+function log(user, text) {
+  messages.innerHTML += `<div><b>${user}:</b> ${text}</div>`;
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function host() {
+  isHost = true;
+  roomPassword = password.value;
+  info.innerText = "Waiting for users...";
+}
+
+function join() {
+  roomPassword = password.value;
+  const offer = JSON.parse(atob(prompt("Paste host code")));
+  const pc = new RTCPeerConnection();
+
+  pc.ondatachannel = e => setupChannel(e.channel);
+
+  pc.setRemoteDescription(offer);
+  pc.createAnswer().then(a => {
+    pc.setLocalDescription(a);
+    setTimeout(() => {
+      alert("Send this back to host:\n" + btoa(JSON.stringify(pc.localDescription)));
+    }, 500);
+  });
+
+  peers.push(pc);
+}
+
+function addPeer(answer) {
+  const pc = new RTCPeerConnection();
+  const dc = pc.createDataChannel("chat");
+  setupChannel(dc);
+
+  pc.setRemoteDescription(answer);
+  pc.createOffer().then(o => {
+    pc.setLocalDescription(o);
+    setTimeout(() => {
+      info.innerText = "Share this with user:\n" + btoa(JSON.stringify(pc.localDescription));
+    }, 500);
+  });
+
+  peers.push(pc);
+}
+
+function setupChannel(dc) {
+  channels.push(dc);
+
+  dc.onopen = () => {
+    login.style.display = "none";
+    chat.style.display = "block";
+    log("System", "Connected");
+  };
+
+  dc.onmessage = e => {
+    const data = JSON.parse(e.data);
+    if (data.password !== roomPassword) return;
+    log(data.user, data.text);
+  };
+}
+
+function send() {
+  const text = msg.value;
+  const packet = JSON.stringify({
+    user: username.value,
+    password: roomPassword,
+    text
+  });
+
+  channels.forEach(c => c.send(packet));
+  log("Me", text);
+  msg.value = "";
+}
+</script>
+
+</body>
+</html>
